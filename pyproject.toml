@@ -38,6 +38,12 @@ dependencies = [
 ]
 optional-dependencies.admin = [ "psutil>=5.7.3" ]
 optional-dependencies.all = [
+  "mdformat>=1",
+  "mdformat-beautysh>=1",
+  "mdformat-config",
+  "mdformat-myst>=0.3",
+  "mdformat-ruff",
+  "mdformat-rustfmt",
   "nbconvert>=5.6.1",
   "nbformat>=5.0.7",
   "opencv-python>=4",
@@ -46,14 +52,22 @@ optional-dependencies.all = [
   "psutil>=5.7.3",
   "pypdf>=3.16.1",
   "requests>=2.20",
+  "ruff>=0.11.8",
 ]
 optional-dependencies.cv = [
   "opencv-python>=4",
   "pillow>=7",
 ]
 optional-dependencies.jupyter = [
+  "mdformat>=1",
+  "mdformat-beautysh>=1",
+  "mdformat-config",
+  "mdformat-myst>=0.3",
+  "mdformat-ruff",
+  "mdformat-rustfmt",
   "nbconvert>=5.6.1",
   "nbformat>=5.0.7",
+  "ruff>=0.11.8",
 ]
 optional-dependencies.pdf = [
   "pdfplumber>=0.11.7",
@@ -62,6 +76,8 @@ optional-dependencies.pdf = [
 urls.Repository = "https://github.com/legendu-net/aiutil"
 scripts.add_pyscript = "aiutil.pyscript:add_pyscript.main"
 scripts.etc_sysctl = "aiutil.pyscript:etc_sysctl.main"
+scripts.fnb = "aiutil.notebook:format.main"
+scripts.format_notebook = "aiutil.notebook:format.main"
 scripts.logf = "aiutil.hadoop:logf.main"
 scripts.match_memory = "aiutil:memory.main"
 scripts.pykinit = "aiutil.hadoop:kerberos.main"
@@ -71,6 +87,7 @@ scripts.uv_lint = "aiutil.pyscript:uv_lint.main"
 
 [dependency-groups]
 dev = [
+  "aiutil[jupyter]",
   "deptry>=0.24",
   "pyproject-fmt>=2.21.1",
   "pyright>=1.1.402",
@@ -85,6 +102,14 @@ exclude = [ "tests/notebook/notebooks" ]
 lint.extend-select = [ "I" ]
 
 [tool.deptry]
+per_rule_ignores.DEP002 = [
+  "mdformat-beautysh",
+  "mdformat-config",
+  "mdformat-myst",
+  "mdformat-ruff",
+  "mdformat-rustfmt",
+  "ruff",
+]
 package_module_name_map.opencv-python = "cv2"
 
 [tool.ty]
