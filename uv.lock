@@ -17,19 +17,12 @@ source = { editable = "." }
 dependencies = [
     { name = "dulwich" },
     { name = "loguru" },
-    { name = "mdformat" },
-    { name = "mdformat-beautysh" },
-    { name = "mdformat-config" },
-    { name = "mdformat-myst" },
-    { name = "mdformat-ruff" },
-    { name = "mdformat-rustfmt" },
     { name = "nbconvert" },
     { name = "nbformat" },
     { name = "notifiers" },
     { name = "numpy" },
     { name = "pandas" },
     { name = "pyyaml" },
-    { name = "ruff" },
     { name = "scikit-image" },
     { name = "sqlparse" },
     { name = "tqdm" },
@@ -40,6 +33,12 @@ admin = [
     { name = "psutil" },
 ]
 all = [
+    { name = "mdformat" },
+    { name = "mdformat-beautysh" },
+    { name = "mdformat-config" },
+    { name = "mdformat-myst" },
+    { name = "mdformat-ruff" },
+    { name = "mdformat-rustfmt" },
     { name = "nbconvert" },
     { name = "nbformat" },
     { name = "opencv-python" },
@@ -48,14 +47,22 @@ all = [
     { name = "psutil" },
     { name = "pypdf" },
     { name = "requests" },
+    { name = "ruff" },
 ]
 cv = [
     { name = "opencv-python" },
     { name = "pillow" },
 ]
 jupyter = [
+    { name = "mdformat" },
+    { name = "mdformat-beautysh" },
+    { name = "mdformat-config" },
+    { name = "mdformat-myst" },
+    { name = "mdformat-ruff" },
+    { name = "mdformat-rustfmt" },
     { name = "nbconvert" },
     { name = "nbformat" },
+    { name = "ruff" },
 ]
 pdf = [
     { name = "pdfplumber" },
@@ -64,10 +71,12 @@ pdf = [
 
 [package.dev-dependencies]
 dev = [
+    { name = "aiutil", extra = ["jupyter"] },
     { name = "deptry" },
     { name = "pyproject-fmt" },
     { name = "pyright" },
     { name = "pytest" },
+    { name = "ruff" },
     { name = "ty" },
 ]
 
@@ -75,12 +84,18 @@ dev = [
 requires-dist = [
     { name = "dulwich", specifier = ">=0.20.24" },
     { name = "loguru", specifier = ">=0.3.2" },
-    { name = "mdformat", specifier = ">=1" },
-    { name = "mdformat-beautysh", specifier = ">=1" },
-    { name = "mdformat-config" },
-    { name = "mdformat-myst", specifier = ">=0.3" },
-    { name = "mdformat-ruff" },
-    { name = "mdformat-rustfmt" },
+    { name = "mdformat", marker = "extra == 'all'", specifier = ">=1" },
+    { name = "mdformat", marker = "extra == 'jupyter'", specifier = ">=1" },
+    { name = "mdformat-beautysh", marker = "extra == 'all'", specifier = ">=1" },
+    { name = "mdformat-beautysh", marker = "extra == 'jupyter'", specifier = ">=1" },
+    { name = "mdformat-config", marker = "extra == 'all'" },
+    { name = "mdformat-config", marker = "extra == 'jupyter'" },
+    { name = "mdformat-myst", marker = "extra == 'all'", specifier = ">=0.3" },
+    { name = "mdformat-myst", marker = "extra == 'jupyter'", specifier = ">=0.3" },
+    { name = "mdformat-ruff", marker = "extra == 'all'" },
+    { name = "mdformat-ruff", marker = "extra == 'jupyter'" },
+    { name = "mdformat-rustfmt", marker = "extra == 'all'" },
+    { name = "mdformat-rustfmt", marker = "extra == 'jupyter'" },
     { name = "nbconvert", specifier = ">=7.16.6" },
     { name = "nbconvert", marker = "extra == 'all'", specifier = ">=5.6.1" },
     { name = "nbconvert", marker = "extra == 'jupyter'", specifier = ">=5.6.1" },
@@ -102,7 +117,8 @@ requires-dist = [
     { name = "pypdf", marker = "extra == 'pdf'", specifier = ">=3.16.1" },
     { name = "pyyaml", specifier = ">=5.3.1" },
     { name = "requests", marker = "extra == 'all'", specifier = ">=2.20" },
-    { name = "ruff", specifier = ">=0.11.8" },
+    { name = "ruff", marker = "extra == 'all'", specifier = ">=0.11.8" },
+    { name = "ruff", marker = "extra == 'jupyter'", specifier = ">=0.11.8" },
     { name = "scikit-image", specifier = ">=0.18.3" },
     { name = "sqlparse", specifier = ">=0.4.1" },
     { name = "tqdm", specifier = ">=4.59" },
@@ -111,10 +127,12 @@ provides-extras = ["admin", "all", "cv", "jupyter", "pdf"]
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "aiutil", extras = ["jupyter"] },
     { name = "deptry", specifier = ">=0.24" },
     { name = "pyproject-fmt", specifier = ">=2.21.1" },
     { name = "pyright", specifier = ">=1.1.402" },
     { name = "pytest", specifier = ">=9.0.2" },
+    { name = "ruff", specifier = ">=0.11.8" },
     { name = "ty", specifier = ">=0.0.8" },
 ]
 

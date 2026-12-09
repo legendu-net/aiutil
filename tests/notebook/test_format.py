@@ -1,9 +1,14 @@
 """Tests for aiutil.notebook.format."""
 
+import importlib.util
+import shutil
+import sys
+from collections.abc import Iterator
 from pathlib import Path
 
 import nbformat
 import pytest
+from loguru import logger
 from nbformat.v4 import (
     new_code_cell,
     new_markdown_cell,
@@ -12,8 +17,10 @@ from nbformat.v4 import (
     new_raw_cell,
 )
 
+import aiutil.notebook.format as format_mod
 from aiutil.notebook.format import (
     format_notebook,
+    format_notebook_code,
     format_notebook_markdown,
     format_notebooks,
     main,
@@ -29,6 +36,16 @@ def _write_notebook(path: Path, cells: list) -> Path:
     }
     nbformat.write(nb, path)
     return path
+
+
+@pytest.fixture
+def aiutil_logs() -> Iterator[None]:
+    """Temporarily enable loguru logging for aiutil and restore disabled state."""
+    logger.enable("aiutil")
+    try:
+        yield
+    finally:
+        logger.disable("aiutil")
 
 
 def test_format_notebook_markdown_preserves_non_markdown_and_outputs(
@@ -176,7 +193,10 @@ def test_format_notebook_markdown_v3_and_leading_dash_filename(
     assert nb.cells[1].source == "x = 1 + 2"
 
 
-def test_format_notebooks_skips_checkpoints_and_cli_main(tmp_path: Path) -> None:
+def test_format_notebooks_skips_checkpoints_and_cli_main(
+    tmp_path: Path,
+    aiutil_logs: None,
+) -> None:
     """Handle files and directories, skip .ipynb_checkpoints, and verify CLI main."""
     good_nb = _write_notebook(
         tmp_path / "good.ipynb",
@@ -258,3 +278,63 @@ def test_format_notebooks_skips_checkpoints_and_cli_main(tmp_path: Path) -> None
     with pytest.raises(SystemExit) as exc_info:
         main([str(tmp_path / "does_not_exist.ipynb")])
     assert exc_info.value.code == 1
+
+
+def test_missing_mdformat_lazy_import_and_hint(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    aiutil_logs: None,
+) -> None:
+    """Defer mdformat import and emit an install hint when it is unavailable."""
+    assert "mdformat" not in vars(format_mod)
+
+    nb_path = _write_notebook(
+        tmp_path / "lazy.ipynb",
+        [new_markdown_cell("#   Title\n"), new_code_cell("x=1+2")],
+    )
+    monkeypatch.setitem(sys.modules, "mdformat", None)
+    monkeypatch.setitem(sys.modules, "mdformat.plugins", None)
+
+    # Code-only formatting succeeds even without mdformat
+    assert format_notebook(nb_path, format_code=True, format_markdown=False) is True
+    assert (
+        nbformat.read(nb_path, as_version=nbformat.NO_CONVERT).cells[1].source
+        == "x = 1 + 2"
+    )
+
+    # Direct markdown call raises ImportError with install hint
+    with pytest.raises(ImportError, match=r"aiutil\[jupyter\]"):
+        format_notebook_markdown(nb_path)
+
+    # Wrapper logs the install hint and returns False
+    messages: list[str] = []
+    sink_id = logger.add(messages.append, level="WARNING")
+    try:
+        assert (
+            format_notebook(nb_path, format_code=False, format_markdown=True) is False
+        )
+    finally:
+        logger.remove(sink_id)
+    assert any("aiutil[jupyter]" in msg for msg in messages)
+
+
+def test_missing_ruff_logs_install_hint(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    aiutil_logs: None,
+) -> None:
+    """Log an install hint and return False when ruff binary and module are missing."""
+    nb_path = _write_notebook(
+        tmp_path / "no_ruff.ipynb",
+        [new_code_cell("x=1+2")],
+    )
+    monkeypatch.setattr(shutil, "which", lambda *args, **kwargs: None)
+    monkeypatch.setattr(importlib.util, "find_spec", lambda *args, **kwargs: None)
+
+    messages: list[str] = []
+    sink_id = logger.add(messages.append, level="WARNING")
+    try:
+        assert format_notebook_code(nb_path) is False
+    finally:
+        logger.remove(sink_id)
+    assert any("aiutil[jupyter]" in msg for msg in messages)

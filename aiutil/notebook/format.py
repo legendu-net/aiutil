@@ -1,21 +1,35 @@
-"""Format code and markdown cells in Jupyter/Lab notebooks."""
+"""Format Python code cells and markdown cells in Jupyter/Lab notebooks."""
 
+import importlib.util
 import shutil
 import subprocess as sp
 import sys
 from argparse import ArgumentParser, Namespace
 from collections.abc import Sequence
 from pathlib import Path
+from typing import Any
 
-import mdformat
-import mdformat.plugins
 import nbformat
 from loguru import logger
 
 
-def _default_extensions() -> set[str]:
+def _import_mdformat() -> tuple[Any, Any]:
+    """Lazily import ``mdformat`` and ``mdformat.plugins``."""
+    try:
+        import mdformat
+        import mdformat.plugins
+    except ImportError as exc:
+        raise ImportError(
+            "mdformat is required to format notebook markdown cells. "
+            "Install optional notebook formatting dependencies with: "
+            "pip install 'aiutil[jupyter]'"
+        ) from exc
+    return mdformat, mdformat.plugins
+
+
+def _default_extensions(mdformat_plugins: Any) -> set[str]:
     """Return default mdformat parser extensions available in the environment."""
-    if "myst" in mdformat.plugins.PARSER_EXTENSIONS:
+    if "myst" in mdformat_plugins.PARSER_EXTENSIONS:
         return {"myst"}
     return set()
 
@@ -41,21 +55,26 @@ def format_notebook_markdown(
     path: str | Path,
     extensions: set[str] | None = None,
 ) -> bool:
-    """Format markdown cells (and their fenced code blocks) in a Jupyter notebook.
+    """Format markdown cells (and multi-language fenced code blocks) in a notebook.
 
-    Leaves code cells, raw cells, outputs, and execution counts untouched.
+    Uses ``mdformat`` and its installed plugins. Leaves code cells, raw cells,
+    outputs, and execution counts untouched.
 
     :param path: Path to the ``.ipynb`` notebook file.
     :param extensions: Optional set of mdformat parser extension names.
         Defaults to ``{"myst"}`` when ``mdformat-myst`` is installed.
     :return: True if any markdown cell changed and the notebook was written back.
+    :raises ImportError: If ``mdformat`` is not installed.
     """
+    mdformat, mdformat_plugins = _import_mdformat()
     nb_path = Path(path)
     try:
         nb = nbformat.read(nb_path, as_version=nbformat.NO_CONVERT)
     except AttributeError as exc:
         raise ValueError(f"Invalid notebook structure in {nb_path}") from exc
-    resolved_extensions = _default_extensions() if extensions is None else extensions
+    resolved_extensions = (
+        _default_extensions(mdformat_plugins) if extensions is None else extensions
+    )
     changed = False
     for cell in _iter_notebook_cells(nb):
         if cell.get("cell_type") != "markdown":
@@ -66,7 +85,7 @@ def format_notebook_markdown(
         formatted = mdformat.text(
             source,
             extensions=resolved_extensions,
-            codeformatters=mdformat.plugins.CODEFORMATTERS,
+            codeformatters=mdformat_plugins.CODEFORMATTERS,
         )
         if not source.endswith("\n"):
             formatted = formatted.removesuffix("\n")
@@ -81,7 +100,8 @@ def format_notebook_markdown(
 def format_notebook_code(path: str | Path) -> bool:
     """Format Python code cells in a Jupyter notebook using ``ruff format``.
 
-    Leaves markdown cells and output cells untouched.
+    Targets Python code cells only; non-Python code cells, markdown cells,
+    raw cells, outputs, and execution counts are left untouched.
 
     :param path: Path to the ``.ipynb`` notebook file.
     :return: True if ``ruff format`` succeeded, False otherwise.
@@ -90,11 +110,18 @@ def format_notebook_code(path: str | Path) -> bool:
     ruff_bin = shutil.which(
         "ruff", path=str(Path(sys.executable).parent)
     ) or shutil.which("ruff")
-    cmd = (
-        [ruff_bin, "format", "--", str(nb_path)]
-        if ruff_bin is not None
-        else [sys.executable, "-m", "ruff", "format", "--", str(nb_path)]
-    )
+    if ruff_bin is not None:
+        cmd = [ruff_bin, "format", "--", str(nb_path)]
+    elif importlib.util.find_spec("ruff") is not None:
+        cmd = [sys.executable, "-m", "ruff", "format", "--", str(nb_path)]
+    else:
+        logger.warning(
+            "ruff is required to format Python code cells in {}. "
+            "Install optional notebook formatting dependencies with: "
+            "pip install 'aiutil[jupyter]' (or pip install ruff).",
+            nb_path,
+        )
+        return False
     try:
         result = sp.run(
             cmd,
@@ -119,7 +146,12 @@ def format_notebook(
     format_markdown: bool = True,
     extensions: set[str] | None = None,
 ) -> bool:
-    """Format code and/or markdown cells in a single Jupyter notebook.
+    """Format Python code cells and/or markdown cells in a single Jupyter notebook.
+
+    Code-cell formatting targets Python code cells only via ``ruff format``
+    (leaving non-Python code cells, raw cells, outputs, and execution counts
+    untouched). Markdown-cell formatting formats markdown prose and
+    multi-language fenced code blocks via ``mdformat`` and its installed plugins.
 
     :param path: Path to the ``.ipynb`` notebook file.
     :param format_code: Whether to format Python code cells with ``ruff format``.
@@ -140,6 +172,7 @@ def format_notebook(
         try:
             format_notebook_markdown(nb_path, extensions=extensions)
         except (
+            ImportError,
             OSError,
             ValueError,
             TypeError,
@@ -203,10 +236,12 @@ def format_notebooks(
     format_markdown: bool = True,
     extensions: set[str] | None = None,
 ) -> list[Path]:
-    """Format notebooks under the given file or directory paths.
+    """Format Python code cells and markdown cells in notebooks under given paths.
 
     Recursively searches directories for ``*.ipynb`` files while skipping
-    ``.ipynb_checkpoints`` and VCS/virtual-env directories.
+    ``.ipynb_checkpoints`` and VCS/virtual-env directories. Code-cell formatting
+    targets Python code cells only via ``ruff format``; markdown-cell formatting
+    formats markdown prose and multi-language fenced code blocks via ``mdformat``.
 
     :param paths: File and/or directory paths to format.
     :param format_code: Whether to format Python code cells with ``ruff format``.
@@ -229,7 +264,7 @@ def format_notebooks(
 def parse_args(argv: Sequence[str] | None = None) -> Namespace:
     """Parse command-line arguments for ``format_notebook``."""
     parser = ArgumentParser(
-        description="Format code and markdown cells in Jupyter notebooks.",
+        description="Format Python code cells and markdown cells in Jupyter notebooks.",
     )
     parser.add_argument(
         "paths",
@@ -241,13 +276,13 @@ def parse_args(argv: Sequence[str] | None = None) -> Namespace:
         "--no-code",
         action="store_false",
         dest="format_code",
-        help="Skip formatting code cells with ruff.",
+        help="Skip formatting Python code cells with ruff.",
     )
     parser.add_argument(
         "--no-markdown",
         action="store_false",
         dest="format_markdown",
-        help="Skip formatting markdown cells with mdformat.",
+        help="Skip formatting markdown cells (and fenced code blocks) with mdformat.",
     )
     return parser.parse_args(args=argv)
 
